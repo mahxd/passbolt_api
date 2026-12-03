@@ -64,10 +64,10 @@ jobs:
           set -euo pipefail
           docker run --rm --entrypoint php -v "$PWD/overlay:/check:ro" \
             "passbolt/passbolt:${{ steps.base.outputs.tag }}" \
-            php -l /check/plugins/PassboltCe/Edition/src/Service/EditionManager.php
+            -l /check/plugins/PassboltCe/Edition/src/Service/EditionManager.php
           docker run --rm --entrypoint php -v "$PWD/overlay:/check:ro" \
             "passbolt/passbolt:${{ steps.base.outputs.tag }}" \
-            php -l /check/plugins/PassboltEe/Subscription/src/Service/Subscriptions/EeSubscriptionCheckInCommandService.php
+            -l /check/plugins/PassboltEe/Subscription/src/Service/Subscriptions/EeSubscriptionCheckInCommandService.php
 
       - name: Build image
         run: |
