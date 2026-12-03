@@ -1,0 +1,11 @@
+--- a/plugins/PassboltCe/Edition/src/Service/EditionManager.php
++++ b/plugins/PassboltCe/Edition/src/Service/EditionManager.php
+@@ -84,7 +84,7 @@
+         }
+ 
+         $dto = $this->resolveEditionDto();
+-        $this->edition = $dto->getEdition();
++        $this->edition = EditionDto::EDITION_PRO; // PATCH(mahxd): self-hosted build, force PRO edition so EE plugins (SSO, MFA policies, tags, ...) load. See PATCHES.md.
+         $this->lastEditionChangeDateTime = $dto->getLastEditionChangeDateTime();
+ 
+         Configure::write('passbolt.edition', $this->edition);

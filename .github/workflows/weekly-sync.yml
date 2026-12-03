@@ -1,0 +1,25 @@
+name: weekly sync from upstream
+
+on:
+  schedule:
+    # Mondays 02:30 UTC (= 06:00 Asia/Tehran)
+    - cron: "30 2 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Sync fork master with upstream (merge-upstream API)
+        run: gh repo sync "${{ github.repository }}" -b master
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Trigger patched image build
+        run: |
+          gh workflow run build-image.yml --repo "${{ github.repository }}" --ref master
+        env:
+          GH_TOKEN: ${{ github.token }}

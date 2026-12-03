@@ -1,0 +1,10 @@
+--- a/plugins/PassboltEe/Subscription/src/Service/Subscriptions/EeSubscriptionCheckInCommandService.php
++++ b/plugins/PassboltEe/Subscription/src/Service/Subscriptions/EeSubscriptionCheckInCommandService.php
+@@ -39,6 +39,7 @@
+      */
+     public function check(PassboltCommand $command, Arguments $args, ConsoleIo $io): bool
+     {
++        return true; // PATCH(mahxd): self-hosted AGPL build has no subscription key; behave like CE DefaultSubscriptionCheckInCommandService. See PATCHES.md.
+         try {
+             $service = new SubscriptionKeyGetService();
+             $subscription = $service->get(new UserAccessControl(Role::ADMIN));

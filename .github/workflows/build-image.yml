@@ -1,0 +1,94 @@
+name: build patched image
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - "patches/**"
+      - "Dockerfile"
+      - ".github/workflows/build-image.yml"
+  workflow_dispatch:
+    inputs:
+      base_tag:
+        description: "Base image tag (passbolt/passbolt)"
+        default: "5.18.0-3-pro-non-root"
+        required: false
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: build-patched-image
+  cancel-in-progress: false
+
+env:
+  DEFAULT_BASE_TAG: "5.18.0-3-pro-non-root"
+  IMAGE_NAME: ghcr.io/${{ github.repository_owner }}/passbolt-sso
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout fork
+        uses: actions/checkout@v4
+
+      - name: Resolve base tag
+        id: base
+        run: echo "tag=${{ github.event.inputs.base_tag || env.DEFAULT_BASE_TAG }}" >> "$GITHUB_OUTPUT"
+
+      - name: Pull pinned base image
+        run: docker pull "passbolt/passbolt:${{ steps.base.outputs.tag }}"
+
+      - name: Extract target files from base image
+        run: |
+          cid=$(docker create "passbolt/passbolt:${{ steps.base.outputs.tag }}")
+          trap 'docker rm -f "$cid" >/dev/null 2>&1 || true' EXIT
+          mkdir -p overlay/plugins/PassboltCe/Edition/src/Service \
+                   overlay/plugins/PassboltEe/Subscription/src/Service/Subscriptions
+          docker cp "$cid":/usr/share/php/passbolt/plugins/PassboltCe/Edition/src/Service/EditionManager.php \
+            overlay/plugins/PassboltCe/Edition/src/Service/EditionManager.php
+          docker cp "$cid":/usr/share/php/passbolt/plugins/PassboltEe/Subscription/src/Service/Subscriptions/EeSubscriptionCheckInCommandService.php \
+            overlay/plugins/PassboltEe/Subscription/src/Service/Subscriptions/EeSubscriptionCheckInCommandService.php
+
+      - name: Apply patches (drift check — build fails loudly on upstream changes)
+        run: |
+          set -euo pipefail
+          cd overlay
+          patch -p1 --forward < ../patches/edition-manager-force-pro.diff
+          patch -p1 --forward < ../patches/subscription-checkin-noop.diff
+          chmod 0644 $(find . -name '*.php')
+
+      - name: Lint patched files (php -l inside the base image)
+        run: |
+          set -euo pipefail
+          docker run --rm --entrypoint php -v "$PWD/overlay:/check:ro" \
+            "passbolt/passbolt:${{ steps.base.outputs.tag }}" \
+            php -l /check/plugins/PassboltCe/Edition/src/Service/EditionManager.php
+          docker run --rm --entrypoint php -v "$PWD/overlay:/check:ro" \
+            "passbolt/passbolt:${{ steps.base.outputs.tag }}" \
+            php -l /check/plugins/PassboltEe/Subscription/src/Service/Subscriptions/EeSubscriptionCheckInCommandService.php
+
+      - name: Build image
+        run: |
+          IMG="$(echo "${{ env.IMAGE_NAME }}" | tr '[:upper:]' '[:lower:]')"
+          docker build \
+            --build-arg "BASE_TAG=${{ steps.base.outputs.tag }}" \
+            -t "$IMG:${{ steps.base.outputs.tag }}" \
+            -t "$IMG:latest" \
+            .
+
+      - name: Push to GHCR
+        run: |
+          IMG="$(echo "${{ env.IMAGE_NAME }}" | tr '[:upper:]' '[:lower:]')"
+          echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker push "$IMG:${{ steps.base.outputs.tag }}"
+          docker push "$IMG:latest"
+          docker logout ghcr.io
+
+      - name: Summary
+        run: |
+          IMG="$(echo "${{ env.IMAGE_NAME }}" | tr '[:upper:]' '[:lower:]')"
+          echo "### Published" >> "$GITHUB_STEP_SUMMARY"
+          echo "- \`${IMG}:${{ steps.base.outputs.tag }}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- \`${IMG}:latest\`" >> "$GITHUB_STEP_SUMMARY"
